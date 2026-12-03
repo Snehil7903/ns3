@@ -13,11 +13,9 @@ NS_LOG_COMPONENT_DEFINE("BusTopologyWithNetAnim");
 
 int main(int argc, char* argv[])
 {
-    // Works on all ns-3 versions (old and new)
     CommandLine cmd;
     cmd.Parse(argc, argv);
 
-    // Enable logging for UDP Echo Server and Client
     LogComponentEnable("UdpEchoClientApplication", LOG_LEVEL_INFO);
     LogComponentEnable("UdpEchoServerApplication", LOG_LEVEL_INFO);
 
@@ -40,10 +38,6 @@ int main(int argc, char* argv[])
     Ipv4AddressHelper address;
     address.SetBase("10.1.1.0", "255.255.255.0");
     Ipv4InterfaceContainer interfaces = address.Assign(devices);
-
-    // Note: PopulateRoutingTables() is optional on a single subnet,
-    // but harmless to keep.
-    Ipv4GlobalRoutingHelper::PopulateRoutingTables();
 
     // 4. Setup UDP Echo Server on Node 0 (10.1.1.1)
     uint16_t port = 9;
