@@ -34,7 +34,7 @@ int main(int argc, char* argv[])
     Ptr<Ipv4> routerIpv4 = routerNode.Get(0)->GetObject<Ipv4>();
     routerIpv4->SetAttribute("IpForward", BooleanValue(true));
 
-    // 2. Configure Global Mobility
+    // 2. Configure Global Mobility for Router
     MobilityHelper mobility;
     mobility.SetMobilityModel("ns3::ConstantPositionMobilityModel");
 
@@ -94,13 +94,13 @@ int main(int argc, char* argv[])
     }
 
     // 5. Deploy Network Testing Applications (Ping Subnet 0 Host 0 -> Subnet 4 Host 0)
+    // Index 0 in interfaces[4] is the Router; Index 1 is Host 0 of Subnet 4
     const Ipv4Address destinationIp = interfaces[4].GetAddress(1);
 
-    // Note: For ns-3.38+, use PingHelper. For ns-3.37 and older, swap to V4PingHelper.
+    // Ping outputs verbose stats to stdout by default in ns-3.38+
     PingHelper pingApp(destinationIp);
     pingApp.SetAttribute("Interval", TimeValue(Seconds(1.0)));
     pingApp.SetAttribute("Count", UintegerValue(5));
-    pingApp.SetAttribute("VerboseMode", EnumValue(Ping::VerboseMode::VERBOSE));
 
     ApplicationContainer appContainer = pingApp.Install(subnetHosts[0].Get(0));
     appContainer.Start(Seconds(1.0));
@@ -111,6 +111,7 @@ int main(int argc, char* argv[])
     visualizer.EnablePacketMetadata(true);
     visualizer.UpdateNodeDescription(routerNode.Get(0), "MainRouter");
     visualizer.UpdateNodeColor(routerNode.Get(0), 255, 0, 0);
+    visualizer.UpdateNodeSize(routerNode.Get(0), 10.0, 10.0);
 
     for (uint32_t subnetIdx = 0; subnetIdx < NUM_SUBNETS; ++subnetIdx)
     {
@@ -122,6 +123,7 @@ int main(int argc, char* argv[])
             std::string hostLabel = "S" + std::to_string(subnetIdx) + "-H" + std::to_string(hostIdx);
             visualizer.UpdateNodeDescription(currentHost, hostLabel);
             visualizer.UpdateNodeColor(currentHost, 0, 0, blueGradient);
+            visualizer.UpdateNodeSize(currentHost, 5.0, 5.0);
         }
     }
 
