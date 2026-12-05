@@ -1,19 +1,22 @@
-#include <string>
-#include "ns3/core-module.h"
-#include "ns3/network-module.h"
-#include "ns3/internet-module.h"
-#include "ns3/csma-module.h"
 #include "ns3/applications-module.h"
-#include "ns3/netanim-module.h"
+#include "ns3/core-module.h"
+#include "ns3/csma-module.h"
+#include "ns3/internet-module.h"
 #include "ns3/mobility-module.h"
+#include "ns3/netanim-module.h"
+#include "ns3/network-module.h"
+
+#include <string>
 
 using namespace ns3;
 
 NS_LOG_COMPONENT_DEFINE("BusTopologyWithNetAnim");
 
-int main(int argc, char* argv[])
+int
+main(int argc, char* argv[])
 {
-    CommandLine cmd;
+    // Fix 1: Pass __FILE__ to CommandLine (required in ns-3.36+)
+    CommandLine cmd(__FILE__);
     cmd.Parse(argc, argv);
 
     LogComponentEnable("UdpEchoClientApplication", LOG_LEVEL_INFO);
@@ -83,18 +86,19 @@ int main(int argc, char* argv[])
 
     for (uint32_t i = 0; i < totalNodes; ++i)
     {
-        Ptr<Node> node = nodes.Get(i);
-        anim.UpdateNodeSize(node->GetId(), 5.0, 5.0);
+        uint32_t nodeId = nodes.Get(i)->GetId();
+        anim.UpdateNodeSize(nodeId, 5.0, 5.0);
 
+        // Fix 2: Use nodeId (uint32_t) instead of Ptr<Node> to avoid deprecation/errors
         if (i == 0)
         {
-            anim.UpdateNodeDescription(node, "Server");
-            anim.UpdateNodeColor(node, 255, 0, 0); // Red for Server
+            anim.UpdateNodeDescription(nodeId, "Server");
+            anim.UpdateNodeColor(nodeId, 255, 0, 0); // Red for Server
         }
         else
         {
-            anim.UpdateNodeDescription(node, "Client " + std::to_string(i));
-            anim.UpdateNodeColor(node, 0, 0, 255); // Blue for Clients
+            anim.UpdateNodeDescription(nodeId, "Client " + std::to_string(i));
+            anim.UpdateNodeColor(nodeId, 0, 0, 255); // Blue for Clients
         }
     }
 
