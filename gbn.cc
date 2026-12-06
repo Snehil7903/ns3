@@ -79,8 +79,10 @@ int main(int argc, char* argv[])
         {
             Ptr<Ipv4> hostIpv4 = currentSubnet.Get(hostIdx)->GetObject<Ipv4>();
             Ptr<Ipv4StaticRouting> hostStaticRouting = staticRoutingHelper.GetStaticRouting(hostIpv4);
-            // Interface 1 is the CSMA device (Interface 0 is loopback)
-            hostStaticRouting->SetDefaultRoute(routerGateway, 1);
+            
+            // Dynamically fetch the interface index for the CSMA device
+            uint32_t ifIndex = hostIpv4->GetInterfaceForDevice(netDevices.Get(hostIdx + 1));
+            hostStaticRouting->SetDefaultRoute(routerGateway, ifIndex);
         }
 
         // Set Host Topology Grid Coordinates
@@ -97,10 +99,12 @@ int main(int argc, char* argv[])
     // Index 0 in interfaces[4] is the Router; Index 1 is Host 0 of Subnet 4
     const Ipv4Address destinationIp = interfaces[4].GetAddress(1);
 
-    // Ping outputs verbose stats to stdout by default in ns-3.38+
+    // NOTE: If using ns-3.37 or older, replace PingHelper with V4PingHelper
+    // and replace "VerboseMode" with "Verbose"
     PingHelper pingApp(destinationIp);
     pingApp.SetAttribute("Interval", TimeValue(Seconds(1.0)));
     pingApp.SetAttribute("Count", UintegerValue(5));
+    pingApp.SetAttribute("VerboseMode", EnumValue(Ping::VerboseMode::VERBOSE));
 
     ApplicationContainer appContainer = pingApp.Install(subnetHosts[0].Get(0));
     appContainer.Start(Seconds(1.0));
