@@ -15,7 +15,6 @@ NS_LOG_COMPONENT_DEFINE("BusTopologyWithNetAnim");
 int
 main(int argc, char* argv[])
 {
-    // Fix 1: Pass __FILE__ to CommandLine (required in ns-3.36+)
     CommandLine cmd(__FILE__);
     cmd.Parse(argc, argv);
 
@@ -42,12 +41,18 @@ main(int argc, char* argv[])
     address.SetBase("10.1.1.0", "255.255.255.0");
     Ipv4InterfaceContainer interfaces = address.Assign(devices);
 
+    // Populate routing tables (good practice for all ns-3 IP topologies)
+    Ipv4GlobalRoutingHelper::PopulateRoutingTables();
+
+    // Calculate dynamic stop time so all clients finish sending packets
+    double simStopTime = 5.0 + static_cast<double>(totalNodes) + 2.0;
+
     // 4. Setup UDP Echo Server on Node 0 (10.1.1.1)
     uint16_t port = 9;
     UdpEchoServerHelper echoServer(port);
     ApplicationContainer serverApp = echoServer.Install(nodes.Get(0));
     serverApp.Start(Seconds(1.0));
-    serverApp.Stop(Seconds(10.0));
+    serverApp.Stop(Seconds(simStopTime - 1.0));
 
     // 5. Setup UDP Echo Clients on Nodes 1, 2, and 3
     for (uint32_t i = 1; i < totalNodes; ++i)
@@ -59,7 +64,7 @@ main(int argc, char* argv[])
 
         ApplicationContainer clientApp = echoClient.Install(nodes.Get(i));
         clientApp.Start(Seconds(2.0 + static_cast<double>(i)));
-        clientApp.Stop(Seconds(10.0));
+        clientApp.Stop(Seconds(simStopTime - 1.0));
     }
 
     // 6. Configure Mobility Model with explicit bus-line coordinates
@@ -89,7 +94,6 @@ main(int argc, char* argv[])
         uint32_t nodeId = nodes.Get(i)->GetId();
         anim.UpdateNodeSize(nodeId, 5.0, 5.0);
 
-        // Fix 2: Use nodeId (uint32_t) instead of Ptr<Node> to avoid deprecation/errors
         if (i == 0)
         {
             anim.UpdateNodeDescription(nodeId, "Server");
@@ -106,7 +110,7 @@ main(int argc, char* argv[])
     csma.EnablePcapAll("bus-topology", false);
 
     // 8. Run simulation
-    Simulator::Stop(Seconds(11.0));
+    Simulator::Stop(Seconds(simStopTime));
     Simulator::Run();
     Simulator::Destroy();
 
