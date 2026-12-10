@@ -21,7 +21,7 @@ int main(int argc, char* argv[])
     CommandLine cmd(__FILE__);
     cmd.Parse(argc, argv);
 
-    // Enable packet metadata globally BEFORE creating packets/apps for NetAnim
+    // Enable packet metadata globally BEFORE creating nodes/apps
     PacketMetadata::Enable();
 
     // 1. Initialize Core Router Architecture
@@ -53,7 +53,6 @@ int main(int argc, char* argv[])
 
     std::vector<NodeContainer> subnetHosts(NUM_SUBNETS);
     std::vector<Ipv4InterfaceContainer> interfaces(NUM_SUBNETS);
-    Ipv4StaticRoutingHelper staticRoutingHelper;
 
     // 4. Construct Topologies
     for (uint32_t subnetIdx = 0; subnetIdx < NUM_SUBNETS; ++subnetIdx)
@@ -73,18 +72,6 @@ int main(int argc, char* argv[])
         addressAllocator.SetBase(baseIp.c_str(), subnetMask);
         interfaces[subnetIdx] = addressAllocator.Assign(netDevices);
 
-        // Set Default Gateway on each host pointing to the Router's subnet IP
-        Ipv4Address routerGateway = interfaces[subnetIdx].GetAddress(0);
-        for (uint32_t hostIdx = 0; hostIdx < NUM_HOSTS; ++hostIdx)
-        {
-            Ptr<Ipv4> hostIpv4 = currentSubnet.Get(hostIdx)->GetObject<Ipv4>();
-            Ptr<Ipv4StaticRouting> hostStaticRouting = staticRoutingHelper.GetStaticRouting(hostIpv4);
-            
-            // Dynamically fetch the interface index for the CSMA device
-            uint32_t ifIndex = hostIpv4->GetInterfaceForDevice(netDevices.Get(hostIdx + 1));
-            hostStaticRouting->SetDefaultRoute(routerGateway, ifIndex);
-        }
-
         // Set Host Topology Grid Coordinates
         Ptr<ListPositionAllocator> hostPositions = CreateObject<ListPositionAllocator>();
         for (uint32_t hostIdx = 0; hostIdx < NUM_HOSTS; ++hostIdx)
@@ -95,12 +82,14 @@ int main(int argc, char* argv[])
         mobility.Install(currentSubnet);
     }
 
+    // Automatically populate all routing tables across the router and all 50 hosts
+    Ipv4GlobalRoutingHelper::PopulateRoutingTables();
+
     // 5. Deploy Network Testing Applications (Ping Subnet 0 Host 0 -> Subnet 4 Host 0)
     // Index 0 in interfaces[4] is the Router; Index 1 is Host 0 of Subnet 4
     const Ipv4Address destinationIp = interfaces[4].GetAddress(1);
 
-    // NOTE: If using ns-3.37 or older, replace PingHelper with V4PingHelper
-    // and replace "VerboseMode" with "Verbose"
+    // For ns-3.38 and newer (Use V4PingHelper if on ns-3.37 or older)
     PingHelper pingApp(destinationIp);
     pingApp.SetAttribute("Interval", TimeValue(Seconds(1.0)));
     pingApp.SetAttribute("Count", UintegerValue(5));
