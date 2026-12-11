@@ -31,9 +31,6 @@ int main(int argc, char* argv[])
     InternetStackHelper internetStack;
     internetStack.Install(routerNode);
 
-    Ptr<Ipv4> routerIpv4 = routerNode.Get(0)->GetObject<Ipv4>();
-    routerIpv4->SetAttribute("IpForward", BooleanValue(true));
-
     // 2. Configure Global Mobility for Router
     MobilityHelper mobility;
     mobility.SetMobilityModel("ns3::ConstantPositionMobilityModel");
@@ -60,6 +57,12 @@ int main(int argc, char* argv[])
         NodeContainer& currentSubnet = subnetHosts[subnetIdx];
         currentSubnet.Create(NUM_HOSTS);
         internetStack.Install(currentSubnet);
+
+        // Optional: Disable IP forwarding on end hosts so only the router forwards
+        for (uint32_t h = 0; h < NUM_HOSTS; ++h)
+        {
+            currentSubnet.Get(h)->GetObject<Ipv4>()->SetAttribute("IpForward", BooleanValue(false));
+        }
 
         // Build localized bus topology segment (Router + local hosts)
         NodeContainer localNetwork;
@@ -89,11 +92,16 @@ int main(int argc, char* argv[])
     // Index 0 in interfaces[4] is the Router; Index 1 is Host 0 of Subnet 4
     const Ipv4Address destinationIp = interfaces[4].GetAddress(1);
 
-    // For ns-3.38 and newer (Use V4PingHelper if on ns-3.37 or older)
+    // --- OPTION A: For ns-3.38 and newer ---
     PingHelper pingApp(destinationIp);
     pingApp.SetAttribute("Interval", TimeValue(Seconds(1.0)));
     pingApp.SetAttribute("Count", UintegerValue(5));
     pingApp.SetAttribute("VerboseMode", EnumValue(Ping::VerboseMode::VERBOSE));
+
+    // --- OPTION B: Uncomment below & comment Option A if using ns-3.37 or older ---
+    // V4PingHelper pingApp(destinationIp);
+    // pingApp.SetAttribute("Interval", TimeValue(Seconds(1.0)));
+    // pingApp.SetAttribute("Verbose", BooleanValue(true));
 
     ApplicationContainer appContainer = pingApp.Install(subnetHosts[0].Get(0));
     appContainer.Start(Seconds(1.0));
