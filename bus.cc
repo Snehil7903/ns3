@@ -6,6 +6,7 @@
 #include "ns3/netanim-module.h"
 #include "ns3/network-module.h"
 
+#include <algorithm>
 #include <string>
 
 using namespace ns3;
@@ -22,11 +23,16 @@ main(int argc, char* argv[])
     CommandLine cmd(__FILE__);
     cmd.AddValue("totalNodes", "Number of nodes on the CSMA bus", totalNodes);
     cmd.AddValue("maxPackets", "Number of packets each client sends", maxPackets);
+    cmd.AddValue("intervalSec", "Interval between packets in seconds", intervalSec);
     cmd.Parse(argc, argv);
 
-    if (totalNodes < 2)
+    if (totalNodes < 2 || totalNodes > 254)
     {
-        NS_FATAL_ERROR("Bus topology requires at least 2 nodes (1 server + 1 client).");
+        NS_FATAL_ERROR("totalNodes must be between 2 and 254 for a /24 subnet.");
+    }
+    if (maxPackets == 0)
+    {
+        NS_FATAL_ERROR("maxPackets must be at least 1.");
     }
 
     LogComponentEnable("UdpEchoClientApplication", LOG_LEVEL_INFO);
@@ -51,23 +57,20 @@ main(int argc, char* argv[])
     address.SetBase("10.1.1.0", "255.255.255.0");
     Ipv4InterfaceContainer interfaces = address.Assign(devices);
 
-    // Populate routing tables
-    Ipv4GlobalRoutingHelper::PopulateRoutingTables();
-
-    // Calculate dynamic stop time based on last client's start + packet duration + buffer
+    // 4. Calculate safe stop times without uint32_t underflow
     double lastClientStart = 2.0 + static_cast<double>(totalNodes - 1);
-    double clientDuration = static_cast<double>(maxPackets - 1) * intervalSec;
+    double clientDuration = static_cast<double>(std::max(1u, maxPackets) - 1) * intervalSec;
     double appStopTime = lastClientStart + clientDuration + 2.0;
     double simStopTime = appStopTime + 1.0;
 
-    // 4. Setup UDP Echo Server on Node 0 (10.1.1.1)
+    // 5. Setup UDP Echo Server on Node 0 (10.1.1.1)
     uint16_t port = 9;
     UdpEchoServerHelper echoServer(port);
     ApplicationContainer serverApp = echoServer.Install(nodes.Get(0));
     serverApp.Start(Seconds(1.0));
     serverApp.Stop(Seconds(appStopTime));
 
-    // 5. Setup UDP Echo Clients on Nodes 1 .. totalNodes-1
+    // 6. Setup UDP Echo Clients on Nodes 1 .. totalNodes-1
     for (uint32_t i = 1; i < totalNodes; ++i)
     {
         UdpEchoClientHelper echoClient(interfaces.GetAddress(0), port);
@@ -80,7 +83,7 @@ main(int argc, char* argv[])
         clientApp.Stop(Seconds(appStopTime));
     }
 
-    // 6. Configure Mobility Model with explicit bus-line coordinates
+    // 7. Configure Mobility Model with explicit bus-line coordinates
     double xStart = 10.0;
     double yPos = 30.0;
     double nodeSpacing = 20.0;
@@ -97,7 +100,7 @@ main(int argc, char* argv[])
     mobility.SetMobilityModel("ns3::ConstantPositionMobilityModel");
     mobility.Install(nodes);
 
-    // 7. Configure NetAnim visualization (must be instantiated before Simulator::Run)
+    // 8. Configure NetAnim visualization (must be instantiated before Simulator::Run)
     AnimationInterface anim("bus-topology.xml");
     anim.SetMaxPktsPerTraceFile(500000);
     anim.EnablePacketMetadata(true);
@@ -122,7 +125,7 @@ main(int argc, char* argv[])
     // Enable PCAP tracing for Wireshark analysis
     csma.EnablePcapAll("bus-topology", false);
 
-    // 8. Run simulation
+    // 9. Run simulation
     Simulator::Stop(Seconds(simStopTime));
     Simulator::Run();
     Simulator::Destroy();
