@@ -16,6 +16,9 @@ NS_LOG_COMPONENT_DEFINE("BusTopologyWithNetAnim");
 int
 main(int argc, char* argv[])
 {
+    // Must be enabled before any packets are created if using NetAnim packet metadata
+    PacketMetadata::Enable();
+
     uint32_t totalNodes = 4;
     uint32_t maxPackets = 3;
     double intervalSec = 1.0;
@@ -33,6 +36,10 @@ main(int argc, char* argv[])
     if (maxPackets == 0)
     {
         NS_FATAL_ERROR("maxPackets must be at least 1.");
+    }
+    if (intervalSec <= 0.0)
+    {
+        NS_FATAL_ERROR("intervalSec must be greater than 0.");
     }
 
     LogComponentEnable("UdpEchoClientApplication", LOG_LEVEL_INFO);
@@ -57,9 +64,9 @@ main(int argc, char* argv[])
     address.SetBase("10.1.1.0", "255.255.255.0");
     Ipv4InterfaceContainer interfaces = address.Assign(devices);
 
-    // 4. Calculate safe stop times without uint32_t underflow
-    double lastClientStart = 2.0 + static_cast<double>(totalNodes - 1);
-    double clientDuration = static_cast<double>(std::max(1u, maxPackets) - 1) * intervalSec;
+    // 4. Calculate safe stop times (Client 1 starts at 2.0s, Client N-1 at 1.0 + (N-1)s)
+    double lastClientStart = 1.0 + static_cast<double>(totalNodes - 1);
+    double clientDuration = static_cast<double>(maxPackets - 1) * intervalSec;
     double appStopTime = lastClientStart + clientDuration + 2.0;
     double simStopTime = appStopTime + 1.0;
 
@@ -79,7 +86,7 @@ main(int argc, char* argv[])
         echoClient.SetAttribute("PacketSize", UintegerValue(1024));
 
         ApplicationContainer clientApp = echoClient.Install(nodes.Get(i));
-        clientApp.Start(Seconds(2.0 + static_cast<double>(i)));
+        clientApp.Start(Seconds(1.0 + static_cast<double>(i)));
         clientApp.Stop(Seconds(appStopTime));
     }
 
