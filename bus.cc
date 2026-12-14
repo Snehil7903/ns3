@@ -6,7 +6,6 @@
 #include "ns3/netanim-module.h"
 #include "ns3/network-module.h"
 
-#include <algorithm>
 #include <string>
 
 using namespace ns3;
@@ -16,9 +15,6 @@ NS_LOG_COMPONENT_DEFINE("BusTopologyWithNetAnim");
 int
 main(int argc, char* argv[])
 {
-    // Must be enabled before any packets are created if using NetAnim packet metadata
-    PacketMetadata::Enable();
-
     uint32_t totalNodes = 4;
     uint32_t maxPackets = 3;
     double intervalSec = 1.0;
@@ -64,10 +60,11 @@ main(int argc, char* argv[])
     address.SetBase("10.1.1.0", "255.255.255.0");
     Ipv4InterfaceContainer interfaces = address.Assign(devices);
 
-    // 4. Calculate safe stop times (Client 1 starts at 2.0s, Client N-1 at 1.0 + (N-1)s)
+    // 4. Calculate safe stop times with buffer scaled to node count
     double lastClientStart = 1.0 + static_cast<double>(totalNodes - 1);
     double clientDuration = static_cast<double>(maxPackets - 1) * intervalSec;
-    double appStopTime = lastClientStart + clientDuration + 2.0;
+    double drainBuffer = 2.0 + (0.05 * static_cast<double>(totalNodes));
+    double appStopTime = lastClientStart + clientDuration + drainBuffer;
     double simStopTime = appStopTime + 1.0;
 
     // 5. Setup UDP Echo Server on Node 0 (10.1.1.1)
