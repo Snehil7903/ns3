@@ -58,7 +58,7 @@ int main(int argc, char* argv[])
         currentSubnet.Create(NUM_HOSTS);
         internetStack.Install(currentSubnet);
 
-        // Optional: Disable IP forwarding on end hosts so only the router forwards
+        // Disable IP forwarding on end hosts so only the router forwards
         for (uint32_t h = 0; h < NUM_HOSTS; ++h)
         {
             currentSubnet.Get(h)->GetObject<Ipv4>()->SetAttribute("IpForward", BooleanValue(false));
@@ -89,8 +89,11 @@ int main(int argc, char* argv[])
     Ipv4GlobalRoutingHelper::PopulateRoutingTables();
 
     // 5. Deploy Network Testing Applications (Ping Subnet 0 Host 0 -> Subnet 4 Host 0)
-    // Index 0 in interfaces[4] is the Router; Index 1 is Host 0 of Subnet 4
+    // Index 0 in interfaces[x] is the Router; Index 1 is Host 0 of Subnet x
+    const Ipv4Address sourceIp = interfaces[0].GetAddress(1);
     const Ipv4Address destinationIp = interfaces[4].GetAddress(1);
+
+    std::cout << "Starting Ping: " << sourceIp << " -> " << destinationIp << std::endl;
 
     // --- OPTION A: For ns-3.38 and newer ---
     PingHelper pingApp(destinationIp);
