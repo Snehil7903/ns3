@@ -18,11 +18,13 @@ main(int argc, char* argv[])
     uint32_t totalNodes = 4;
     uint32_t maxPackets = 3;
     double intervalSec = 1.0;
+    bool enablePcap = false;
 
     CommandLine cmd(__FILE__);
-    cmd.AddValue("totalNodes", "Number of nodes on the CSMA bus", totalNodes);
+    cmd.AddValue("totalNodes", "Number of nodes on the CSMA bus (2-254)", totalNodes);
     cmd.AddValue("maxPackets", "Number of packets each client sends", maxPackets);
     cmd.AddValue("intervalSec", "Interval between packets in seconds", intervalSec);
+    cmd.AddValue("enablePcap", "Enable PCAP trace file generation", enablePcap);
     cmd.Parse(argc, argv);
 
     if (totalNodes < 2 || totalNodes > 254)
@@ -112,7 +114,7 @@ main(int argc, char* argv[])
     for (uint32_t i = 0; i < totalNodes; ++i)
     {
         uint32_t nodeId = nodes.Get(i)->GetId();
-        anim.UpdateNodeSize(nodeId, 3.0, 3.0);
+        anim.UpdateNodeSize(nodeId, 5.0, 5.0);
 
         if (i == 0)
         {
@@ -126,8 +128,11 @@ main(int argc, char* argv[])
         }
     }
 
-    // Enable PCAP tracing for Wireshark analysis
-    csma.EnablePcapAll("bus-topology", false);
+    // Optional PCAP tracing for Wireshark analysis
+    if (enablePcap)
+    {
+        csma.EnablePcapAll("bus-topology", false);
+    }
 
     // 9. Run simulation
     Simulator::Stop(Seconds(simStopTime));
