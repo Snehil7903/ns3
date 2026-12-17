@@ -1,9 +1,9 @@
-#include "ns3/core-module.h"
-#include "ns3/network-module.h"
-#include "ns3/internet-module.h"
-#include "ns3/point-to-point-module.h"
 #include "ns3/applications-module.h"
+#include "ns3/core-module.h"
+#include "ns3/internet-module.h"
 #include "ns3/netanim-module.h"
+#include "ns3/network-module.h"
+#include "ns3/point-to-point-module.h"
 
 #include <iostream>
 
@@ -14,10 +14,10 @@ NS_LOG_COMPONENT_DEFINE("ModernStopAndWait");
 /* ========================================================================
    Custom Lightweight Protocol Header
    ======================================================================== */
-class ProtocolHeader : public Header 
+class ProtocolHeader : public Header
 {
 public:
-  static TypeId GetTypeId() 
+  static TypeId GetTypeId()
   {
     static TypeId tid = TypeId("ns3::ProtocolHeader")
                             .SetParent<Header>()
@@ -30,10 +30,10 @@ public:
 
   void Serialize(Buffer::Iterator start) const override { start.WriteHtonU32(m_seq); }
 
-  uint32_t Deserialize(Buffer::Iterator start) override 
+  uint32_t Deserialize(Buffer::Iterator start) override
   {
     m_seq = start.ReadNtohU32();
-    return 4; // Read 4 bytes (uint32_t)
+    return 4;
   }
 
   uint32_t GetSerializedSize() const override { return 4; }
@@ -67,18 +67,19 @@ public:
   StopWaitSender() = default;
   ~StopWaitSender() override = default;
 
-  void Setup(Ptr<Socket> socket, const Address &address, Time timeout)
+  void Setup(Ptr<Socket> socket, const Address &address, Time timeout, uint32_t pktCount = 10)
   {
     m_socket = socket;
     m_peer = address;
     m_timeout = timeout;
+    m_pktCount = pktCount;
   }
 
 private:
   void StartApplication() override
   {
     if (!m_socket) return;
-    
+
     m_socket->Bind();
     m_socket->SetRecvCallback(MakeCallback(&StopWaitSender::ReceiveAck, this));
     SendPacket();
@@ -90,8 +91,8 @@ private:
 
     if (m_socket)
     {
-      m_socket->Close();
       m_socket->SetRecvCallback(MakeNullCallback<void, Ptr<Socket>>());
+      m_socket->Close();
     }
   }
 
@@ -104,14 +105,22 @@ private:
     header.SetSeq(m_seq);
     packet->AddHeader(header);
 
-    NS_LOG_UNCOND("Sender: Sending Pkt Seq " << m_seq 
-                  << " at " << Simulator::Now().GetSeconds() << "s");
-    
+    NS_LOG_UNCOND("Sender: Sending Pkt #" << (m_packetsSent + 1)
+                  << " (Seq " << m_seq << ") at "
+                  << Simulator::Now().GetSeconds() << "s");
+
     m_socket->SendTo(packet, 0, m_peer);
 
-    if (m_timeoutEvt.IsRunning()) m_timeoutEvt.Cancel(); 
-    
-    m_timeoutEvt = Simulator::Schedule(m_timeout, &StopWaitSender::SendPacket, this);
+    if (m_timeoutEvt.IsRunning()) m_timeoutEvt.Cancel();
+    m_timeoutEvt = Simulator::Schedule(m_timeout, &StopWaitSender::OnTimeout, this);
+  }
+
+  void OnTimeout()
+  {
+    NS_LOG_UNCOND("Sender: TIMEOUT for Pkt #" << (m_packetsSent + 1)
+                  << " (Seq " << m_seq << ") at "
+                  << Simulator::Now().GetSeconds() << "s -> Retransmitting...");
+    SendPacket();
   }
 
   void ReceiveAck(Ptr<Socket> socket)
@@ -119,36 +128,40 @@ private:
     Ptr<Packet> packet;
     while ((packet = socket->Recv()))
     {
-      if (packet->GetSize() < 4) continue; // Boundary guard check against corrupted fragments
-      
+      if (packet->GetSize() < 4) continue;
+
       ProtocolHeader ackHeader;
-      if (packet->RemoveHeader(ackHeader) == 0) continue; 
-      
+      if (packet->RemoveHeader(ackHeader) == 0) continue;
+
       if (ackHeader.GetSeq() == m_seq)
       {
         if (m_timeoutEvt.IsRunning()) m_timeoutEvt.Cancel();
 
-        NS_LOG_UNCOND("Sender: Received ACK for Seq " << m_seq 
+        NS_LOG_UNCOND("Sender: Received ACK for Seq " << m_seq
                       << " at " << Simulator::Now().GetSeconds() << "s");
 
-        m_seq = 1 - m_seq; 
+        m_seq = 1 - m_seq;
         m_packetsSent++;
 
         if (m_packetsSent < m_pktCount)
         {
           Simulator::ScheduleNow(&StopWaitSender::SendPacket, this);
         }
+        else
+        {
+          NS_LOG_UNCOND("Sender: All " << m_pktCount << " packets acknowledged!");
+        }
       }
       else
       {
-         NS_LOG_UNCOND("Sender: Ignored invalid/duplicate ACK for Seq " << ackHeader.GetSeq());
+        NS_LOG_UNCOND("Sender: Ignored duplicate/unexpected ACK for Seq " << ackHeader.GetSeq());
       }
     }
   }
 
   Ptr<Socket> m_socket{nullptr};
   Address m_peer;
-  uint32_t m_seq{0}; 
+  uint32_t m_seq{0};
   uint32_t m_pktCount{10};
   uint32_t m_packetsSent{0};
   Time m_timeout{Seconds(1.0)};
@@ -175,20 +188,27 @@ public:
   StopWaitReceiver() = default;
   ~StopWaitReceiver() override = default;
 
-  void Setup(Ptr<Socket> socket) { m_socket = socket; }
+  void Setup(Ptr<Socket> socket, uint16_t port)
+  {
+    m_socket = socket;
+    m_port = port;
+  }
 
 private:
   void StartApplication() override
   {
-    if (m_socket) m_socket->SetRecvCallback(MakeCallback(&StopWaitReceiver::HandleRead, this));
+    if (!m_socket) return;
+
+    m_socket->Bind(InetSocketAddress(Ipv4Address::GetAny(), m_port));
+    m_socket->SetRecvCallback(MakeCallback(&StopWaitReceiver::HandleRead, this));
   }
 
   void StopApplication() override
   {
     if (m_socket)
     {
-      m_socket->Close();
       m_socket->SetRecvCallback(MakeNullCallback<void, Ptr<Socket>>());
+      m_socket->Close();
     }
   }
 
@@ -199,7 +219,7 @@ private:
 
     while ((packet = socket->RecvFrom(from)))
     {
-      if (packet->GetSize() < 4) continue; // Boundary guard check
+      if (packet->GetSize() < 4) continue;
 
       ProtocolHeader seqHeader;
       if (packet->RemoveHeader(seqHeader) == 0) continue;
@@ -208,12 +228,14 @@ private:
 
       if (recvSeq == m_expectedSeq)
       {
-        NS_LOG_UNCOND("Receiver: Received expected Packet Seq " << recvSeq << ".");
-        m_expectedSeq = 1 - m_expectedSeq; 
+        NS_LOG_UNCOND("Receiver: Received expected Packet Seq " << recvSeq
+                      << " at " << Simulator::Now().GetSeconds() << "s");
+        m_expectedSeq = 1 - m_expectedSeq;
       }
       else
       {
-        NS_LOG_UNCOND("Receiver: Received DUPLICATE Packet Seq " << recvSeq << ". Discarding payload.");
+        NS_LOG_UNCOND("Receiver: Received DUPLICATE Packet Seq " << recvSeq
+                      << " at " << Simulator::Now().GetSeconds() << "s -> Discarding payload.");
       }
 
       NS_LOG_UNCOND("Receiver: Sending ACK for Seq " << recvSeq << "...");
@@ -227,7 +249,8 @@ private:
   }
 
   Ptr<Socket> m_socket{nullptr};
-  uint32_t m_expectedSeq{0}; 
+  uint16_t m_port{8080};
+  uint32_t m_expectedSeq{0};
 };
 
 NS_OBJECT_ENSURE_REGISTERED(StopWaitReceiver);
@@ -249,10 +272,16 @@ int main(int argc, char *argv[])
 
   NetDeviceContainer devices = p2p.Install(nodes);
 
-  auto em = CreateObject<RateErrorModel>();
-  em->SetAttribute("ErrorRate", DoubleValue(0.15)); 
-  em->SetAttribute("ErrorUnit", EnumValue(RateErrorModel::ERROR_UNIT_PACKET));
-  devices.Get(1)->SetAttribute("ReceiveErrorModel", PointerValue(em));
+  // Apply packet loss to BOTH directions (data loss + ACK loss)
+  auto emReceiver = CreateObject<RateErrorModel>();
+  emReceiver->SetAttribute("ErrorRate", DoubleValue(0.15));
+  emReceiver->SetAttribute("ErrorUnit", EnumValue(RateErrorModel::ERROR_UNIT_PACKET));
+  devices.Get(1)->SetAttribute("ReceiveErrorModel", PointerValue(emReceiver));
+
+  auto emSender = CreateObject<RateErrorModel>();
+  emSender->SetAttribute("ErrorRate", DoubleValue(0.15));
+  emSender->SetAttribute("ErrorUnit", EnumValue(RateErrorModel::ERROR_UNIT_PACKET));
+  devices.Get(0)->SetAttribute("ReceiveErrorModel", PointerValue(emSender));
 
   InternetStackHelper stack;
   stack.Install(nodes);
@@ -265,31 +294,29 @@ int main(int argc, char *argv[])
 
   // Setup Receiver Node
   Ptr<Socket> recvSocket = Socket::CreateSocket(nodes.Get(1), UdpSocketFactory::GetTypeId());
-  recvSocket->Bind(InetSocketAddress(Ipv4Address::GetAny(), port));
-
   auto receiver = CreateObject<StopWaitReceiver>();
-  receiver->Setup(recvSocket);
+  receiver->Setup(recvSocket, port);
   nodes.Get(1)->AddApplication(receiver);
   receiver->SetStartTime(Seconds(0.0));
-  receiver->SetStopTime(Seconds(20.0));
+  receiver->SetStopTime(Seconds(60.0));
 
   // Setup Sender Node
   Ptr<Socket> sendSocket = Socket::CreateSocket(nodes.Get(0), UdpSocketFactory::GetTypeId());
-
   auto sender = CreateObject<StopWaitSender>();
-  sender->Setup(sendSocket, InetSocketAddress(interfaces.GetAddress(1), port), Seconds(1.0));
+  sender->Setup(sendSocket, InetSocketAddress(interfaces.GetAddress(1), port), Seconds(1.0), 10);
   nodes.Get(0)->AddApplication(sender);
   sender->SetStartTime(Seconds(1.0));
-  sender->SetStopTime(Seconds(20.0));
+  sender->SetStopTime(Seconds(60.0));
 
   // Animation Infrastructure
   AnimationInterface anim("stopwait.xml");
   anim.SetConstantPosition(nodes.Get(0), 10.0, 20.0);
   anim.SetConstantPosition(nodes.Get(1), 50.0, 20.0);
-  
+
   anim.UpdateNodeDescription(nodes.Get(0), "Sender");
   anim.UpdateNodeDescription(nodes.Get(1), "Receiver");
 
+  Simulator::Stop(Seconds(60.0));
   Simulator::Run();
   Simulator::Destroy();
   return 0;
