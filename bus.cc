@@ -63,7 +63,7 @@ main(int argc, char* argv[])
     Ipv4InterfaceContainer interfaces = address.Assign(devices);
 
     // 4. Calculate safe stop times with buffer scaled to node count
-    double lastClientStart = 1.0 + static_cast<double>(totalNodes - 1);
+    double lastClientStart = 1.0 + (0.2 * static_cast<double>(totalNodes - 1));
     double clientDuration = static_cast<double>(maxPackets - 1) * intervalSec;
     double drainBuffer = 2.0 + (0.05 * static_cast<double>(totalNodes));
     double appStopTime = lastClientStart + clientDuration + drainBuffer;
@@ -73,7 +73,7 @@ main(int argc, char* argv[])
     uint16_t port = 9;
     UdpEchoServerHelper echoServer(port);
     ApplicationContainer serverApp = echoServer.Install(nodes.Get(0));
-    serverApp.Start(Seconds(1.0));
+    serverApp.Start(Seconds(0.5));
     serverApp.Stop(Seconds(appStopTime));
 
     // 6. Setup UDP Echo Clients on Nodes 1 .. totalNodes-1
@@ -85,7 +85,8 @@ main(int argc, char* argv[])
         echoClient.SetAttribute("PacketSize", UintegerValue(1024));
 
         ApplicationContainer clientApp = echoClient.Install(nodes.Get(i));
-        clientApp.Start(Seconds(1.0 + static_cast<double>(i)));
+        // Stagger by 0.2s instead of 1.0s so high node counts finish quickly
+        clientApp.Start(Seconds(1.0 + (0.2 * static_cast<double>(i))));
         clientApp.Stop(Seconds(appStopTime));
     }
 
@@ -106,27 +107,30 @@ main(int argc, char* argv[])
     mobility.SetMobilityModel("ns3::ConstantPositionMobilityModel");
     mobility.Install(nodes);
 
-    // 8. Configure NetAnim visualization (must be instantiated before Simulator::Run)
+    // 8. Configure NetAnim visualization
     AnimationInterface anim("bus-topology.xml");
     anim.SetMaxPktsPerTraceFile(500000);
     anim.EnablePacketMetadata(true);
 
-    for (uint32_t i = 0; i < totalNodes; ++i)
-    {
-        uint32_t nodeId = nodes.Get(i)->GetId();
-        anim.UpdateNodeSize(nodeId, 5.0, 5.0);
+    // Schedule visual properties at t=0.0s so NetAnim applies them reliably
+    Simulator::Schedule(Seconds(0.0), [&anim, &nodes, totalNodes]() {
+        for (uint32_t i = 0; i < totalNodes; ++i)
+        {
+            uint32_t nodeId = nodes.Get(i)->GetId();
+            anim.UpdateNodeSize(nodeId, 5.0, 5.0);
 
-        if (i == 0)
-        {
-            anim.UpdateNodeDescription(nodeId, "Server");
-            anim.UpdateNodeColor(nodeId, 255, 0, 0); // Red for Server
+            if (i == 0)
+            {
+                anim.UpdateNodeDescription(nodeId, "Server");
+                anim.UpdateNodeColor(nodeId, 255, 0, 0);
+            }
+            else
+            {
+                anim.UpdateNodeDescription(nodeId, "Client " + std::to_string(i));
+                anim.UpdateNodeColor(nodeId, 0, 0, 255);
+            }
         }
-        else
-        {
-            anim.UpdateNodeDescription(nodeId, "Client " + std::to_string(i));
-            anim.UpdateNodeColor(nodeId, 0, 0, 255); // Blue for Clients
-        }
-    }
+    });
 
     // Optional PCAP tracing for Wireshark analysis
     if (enablePcap)
