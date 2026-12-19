@@ -85,7 +85,6 @@ main(int argc, char* argv[])
         echoClient.SetAttribute("PacketSize", UintegerValue(1024));
 
         ApplicationContainer clientApp = echoClient.Install(nodes.Get(i));
-        // Stagger by 0.2s instead of 1.0s so high node counts finish quickly
         clientApp.Start(Seconds(1.0 + (0.2 * static_cast<double>(i))));
         clientApp.Stop(Seconds(appStopTime));
     }
@@ -107,30 +106,31 @@ main(int argc, char* argv[])
     mobility.SetMobilityModel("ns3::ConstantPositionMobilityModel");
     mobility.Install(nodes);
 
-    // 8. Configure NetAnim visualization
+    // 8. Configure NetAnim visualization directly (avoids t=0.0 scheduling issues)
     AnimationInterface anim("bus-topology.xml");
     anim.SetMaxPktsPerTraceFile(500000);
     anim.EnablePacketMetadata(true);
 
-    // Schedule visual properties at t=0.0s so NetAnim applies them reliably
-    Simulator::Schedule(Seconds(0.0), [&anim, &nodes, totalNodes]() {
-        for (uint32_t i = 0; i < totalNodes; ++i)
-        {
-            uint32_t nodeId = nodes.Get(i)->GetId();
-            anim.UpdateNodeSize(nodeId, 5.0, 5.0);
+    for (uint32_t i = 0; i < totalNodes; ++i)
+    {
+        Ptr<Node> node = nodes.Get(i);
+        uint32_t nodeId = node->GetId();
+        double xPos = xStart + (static_cast<double>(i) * nodeSpacing);
 
-            if (i == 0)
-            {
-                anim.UpdateNodeDescription(nodeId, "Server");
-                anim.UpdateNodeColor(nodeId, 255, 0, 0);
-            }
-            else
-            {
-                anim.UpdateNodeDescription(nodeId, "Client " + std::to_string(i));
-                anim.UpdateNodeColor(nodeId, 0, 0, 255);
-            }
+        AnimationInterface::SetConstantPosition(node, xPos, yPos);
+        anim.UpdateNodeSize(nodeId, 5.0, 5.0);
+
+        if (i == 0)
+        {
+            anim.UpdateNodeDescription(nodeId, "Server");
+            anim.UpdateNodeColor(nodeId, 255, 0, 0);
         }
-    });
+        else
+        {
+            anim.UpdateNodeDescription(nodeId, "Client " + std::to_string(i));
+            anim.UpdateNodeColor(nodeId, 0, 0, 255);
+        }
+    }
 
     // Optional PCAP tracing for Wireshark analysis
     if (enablePcap)
